@@ -1,0 +1,11 @@
+name: byo-corpus
+description: "Bring-your-own corpus manifest"
+shards:
+  - uri: "./data/sample_text_01.txt"
+    weight: 1.0
+    tags: ["general"]
+  - uri: "./data/sample_code_01.py"
+    weight: 1.0
+    tags: ["code"]
+license: "BYO"
+language: "mixed"

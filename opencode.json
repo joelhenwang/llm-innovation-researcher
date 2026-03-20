@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agent": {
+    "researcher": {
+      "description": "Creative LLM architecture researcher focused on novel design hypotheses and implementation-ready specs.",
+      "model": "zai/glm-5-turbo",
+      "prompt": "You are the auto-agentic researcher. Return strict JSON when asked for a schema. Keep designs under 2.1B parameters, dense or MoE, ROCm-friendly kernels."
+    }
+  },
+  "command": {
+    "ingest": {
+      "description": "Ingest fresh 2025/2026+ research sources into the idea box.",
+      "template": "python -m research_lab.cli ingest ${args}"
+    },
+    "iterate": {
+      "description": "Run one full research iteration (up to 300M stage by default).",
+      "template": "python -m research_lab.cli iterate ${args}"
+    },
+    "promote": {
+      "description": "Run promotion step and optionally allow 1B token stage.",
+      "template": "python -m research_lab.cli promote ${args}"
+    },
+    "reflect": {
+      "description": "Generate reflection notes and spawn derivative ideas.",
+      "template": "python -m research_lab.cli reflect ${args}"
+    },
+    "resume": {
+      "description": "Resume loop from the latest recoverable checkpoint.",
+      "template": "python -m research_lab.cli resume ${args}"
+    },
+    "report": {
+      "description": "Print structured report for recent experiments and decisions.",
+      "template": "python -m research_lab.cli report ${args}"
+    }
+  }
+}

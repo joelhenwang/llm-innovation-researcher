@@ -1,0 +1,60 @@
+# Auto Agentic LLM Research Lab
+
+This repository implements a guarded-autonomous research loop for creative LLM architecture design.
+
+## What It Does
+
+- Runs an iterative idea -> design -> build -> train -> evaluate -> reflect cycle.
+- Uses OpenCode (`opencode serve` + `opencode run`) as the research agent runtime.
+- Stores deterministic lineage in SQLite and semantic recall vectors in a local index.
+- Supports adaptive token budgets (`2M`, `20M`, `100M`, `300M`, `1B`) with guarded `1B` promotion.
+- Enforces architecture constraints (`< 2.1B` params, dense or MoE).
+
+## Quickstart
+
+1. Install dependencies:
+
+```bash
+pip install -e ".[dev,train]"
+```
+
+2. Configure environment variables (example):
+
+```bash
+set OPENROUTER_API_KEY=...
+set ZAI_API_KEY=...
+```
+
+3. Add your corpus manifest (BYO):
+
+```bash
+copy configs\manifest.example.yaml configs\manifest.yaml
+```
+
+4. Run one ingest + iteration:
+
+```bash
+research-lab ingest --limit 30
+research-lab iterate
+```
+
+5. Promote to `1B` stage only when approved:
+
+```bash
+research-lab promote --approve-1b
+```
+
+## Commands
+
+- `research-lab ingest`
+- `research-lab iterate`
+- `research-lab promote`
+- `research-lab reflect`
+- `research-lab resume`
+- `research-lab report`
+
+## Notes
+
+- OpenCode custom agent + command config is in `opencode.json`.
+- Ray actor class is `research_lab.control.director.ResearchDirector`.
+- Training can run in simulation mode by default for fast debugging.
