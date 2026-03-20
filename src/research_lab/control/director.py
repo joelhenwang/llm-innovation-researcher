@@ -6,6 +6,7 @@ from pathlib import Path
 from research_lab.config import LabConfig
 from research_lab.ingestion import SourceCrawler
 from research_lab.memory import MemoryRepository
+from research_lab.mix import MixManager
 from research_lab.opencode import OpenCodeResearcher
 from research_lab.scoring import make_decision
 from research_lab.training import AdaptiveStageScheduler, CompositeTaskBench, QwenTokenizerPreflight, StageTrainer, build_model, load_manifest
@@ -22,6 +23,7 @@ class ResearchService:
         self.config = config
         self.repo = MemoryRepository(config)
         self.crawler = SourceCrawler(config=config, repository=self.repo)
+        self.mix = MixManager(config=config)
         self.researcher = OpenCodeResearcher(config=config)
         self.scheduler = AdaptiveStageScheduler()
         self.trainer = StageTrainer(config=config)
@@ -30,16 +32,26 @@ class ResearchService:
     def ingest(self, limit: int = 50) -> dict[str, int]:
         return self.crawler.ingest_once(limit=limit)
 
+    def _resolve_manifest_path(self) -> Path:
+        path = self.mix.resolve_training_manifest_path()
+        if path.exists():
+            return path
+        return self.config.manifest_path
+
     def _preflight_manifest(self) -> dict[str, int | str]:
-        if not self.config.manifest_path.exists():
+        manifest_path = self._resolve_manifest_path()
+        if not manifest_path.exists():
             raise FileNotFoundError(
-                f"Corpus manifest not found at {self.config.manifest_path}. "
+                f"Corpus manifest not found at {manifest_path}. "
                 "Copy configs/manifest.example.yaml and adapt shard URIs."
             )
-        manifest = load_manifest(self.config.manifest_path)
+        manifest = load_manifest(manifest_path)
         tokenizer = QwenTokenizerPreflight(tokenizer_name="Qwen/Qwen3.5-0.8B")
         token_count = tokenizer.count_manifest_tokens(manifest)
-        return {"manifest": str(self.config.manifest_path), "token_count_preview": token_count}
+        payload: dict[str, int | str] = {"manifest": str(manifest_path), "token_count_preview": token_count}
+        if self.config.mix_id:
+            payload["mix_id"] = self.config.mix_id
+        return payload
 
     def iterate(self, approve_1b: bool = False) -> dict[str, object]:
         ideas = self.repo.top_k_ideas(self.config.top_k_ideas)
@@ -54,11 +66,12 @@ class ResearchService:
 
         built = build_model(arch)
         experiment_id = self.repo.new_experiment_id()
+        manifest_path = self._resolve_manifest_path()
         self.repo.save_experiment(
             experiment_id=experiment_id,
             payload={
                 "architecture_spec_id": arch.id,
-                "dataset_manifest_ref": str(self.config.manifest_path),
+                "dataset_manifest_ref": str(manifest_path),
                 "stage": TokenStage.SANITY_2M.value,
                 "optimizer": str(arch.training_plan.get("optimizer", "adamw")),
                 "scheduler": str(arch.training_plan.get("scheduler", "cosine")),
@@ -160,6 +173,18 @@ class ResearchService:
             )
         return {"status": "ok", "rows": payload}
 
+    def mix_build(self, targets: list[str] | None = None) -> dict[str, object]:
+        return self.mix.build(targets=targets)
+
+    def mix_list(self) -> dict[str, object]:
+        return self.mix.list()
+
+    def mix_verify(self, mix_id: str) -> dict[str, object]:
+        return self.mix.verify(mix_id=mix_id)
+
+    def mix_materialize(self, mix_id: str) -> dict[str, object]:
+        return self.mix.materialize(mix_id=mix_id)
+
 
 if ray is not None:
 
@@ -187,6 +212,18 @@ if ray is not None:
 
         def report(self, limit: int = 20) -> dict[str, object]:
             return self.service.report(limit=limit)
+
+        def mix_build(self, targets: list[str] | None = None) -> dict[str, object]:
+            return self.service.mix_build(targets=targets)
+
+        def mix_list(self) -> dict[str, object]:
+            return self.service.mix_list()
+
+        def mix_verify(self, mix_id: str) -> dict[str, object]:
+            return self.service.mix_verify(mix_id=mix_id)
+
+        def mix_materialize(self, mix_id: str) -> dict[str, object]:
+            return self.service.mix_materialize(mix_id=mix_id)
 
 
 def create_or_get_director(config: LabConfig):

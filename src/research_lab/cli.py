@@ -9,6 +9,7 @@ from research_lab.config import LabConfig
 from research_lab.control.director import ResearchService, create_or_get_director
 
 app = typer.Typer(help="Auto Agentic LLM Research Lab CLI")
+mix_app = typer.Typer(help="Dataset mix cache operations")
 
 
 def _service() -> ResearchService:
@@ -81,6 +82,48 @@ def report(
 ) -> None:
     payload = _call("report", limit=limit, use_ray=not local)
     typer.echo(json.dumps(payload, indent=2))
+
+
+@mix_app.command("build")
+def mix_build(
+    targets: str = typer.Option(
+        "2M,10M,50M,100M,500M,1B,10B,100B,1T",
+        help="Comma-separated token targets.",
+    ),
+    local: bool = typer.Option(False, help="Bypass Ray actor and run in-process."),
+) -> None:
+    parsed = [item.strip() for item in targets.split(",") if item.strip()]
+    payload = _call("mix_build", targets=parsed, use_ray=not local)
+    typer.echo(json.dumps(payload, indent=2))
+
+
+@mix_app.command("list")
+def mix_list(
+    local: bool = typer.Option(False, help="Bypass Ray actor and run in-process."),
+) -> None:
+    payload = _call("mix_list", use_ray=not local)
+    typer.echo(json.dumps(payload, indent=2))
+
+
+@mix_app.command("verify")
+def mix_verify(
+    mix_id: str = typer.Argument(..., help="Mix artifact id."),
+    local: bool = typer.Option(False, help="Bypass Ray actor and run in-process."),
+) -> None:
+    payload = _call("mix_verify", mix_id=mix_id, use_ray=not local)
+    typer.echo(json.dumps(payload, indent=2))
+
+
+@mix_app.command("materialize")
+def mix_materialize(
+    mix_id: str = typer.Argument(..., help="Mix artifact id."),
+    local: bool = typer.Option(False, help="Bypass Ray actor and run in-process."),
+) -> None:
+    payload = _call("mix_materialize", mix_id=mix_id, use_ray=not local)
+    typer.echo(json.dumps(payload, indent=2))
+
+
+app.add_typer(mix_app, name="mix")
 
 
 if __name__ == "__main__":

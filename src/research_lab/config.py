@@ -13,6 +13,8 @@ class LabConfig(BaseModel):
     vector_path: Path = Field(default_factory=lambda: Path.cwd() / ".lab_data" / "vector_index.npz")
     artifacts_dir: Path = Field(default_factory=lambda: Path.cwd() / ".lab_data" / "artifacts")
     manifest_path: Path = Field(default_factory=lambda: Path.cwd() / "configs" / "manifest.yaml")
+    datasets_dir: Path = Field(default_factory=lambda: Path.cwd() / "datasets")
+    mix_cache_dir: Path = Field(default_factory=lambda: Path.cwd() / ".lab_data" / "mix_cache")
     opencode_url: str = "http://127.0.0.1:4096"
     opencode_agent: str = "researcher"
     opencode_model_primary: str = "zai/glm-5-turbo"
@@ -39,10 +41,16 @@ class LabConfig(BaseModel):
     lm_eval_num_fewshot: int = 0
     lm_eval_batch_size: str = "auto"
     lm_eval_device: str = "cuda"
+    mix_policy_version: str = "v1-stratified-auto"
+    mix_reuse_token_tolerance: float = 0.01
+    mix_reuse_distribution_tolerance: float = 0.08
+    mix_source_cap_ratio: float = 0.35
+    mix_id: str | None = None
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
+        self.mix_cache_dir.mkdir(parents=True, exist_ok=True)
 
     @classmethod
     def from_env(cls) -> "LabConfig":
@@ -51,6 +59,10 @@ class LabConfig(BaseModel):
             kwargs["simulate_training"] = value.lower() in {"1", "true", "yes", "on"}
         if value := os.environ.get("LAB_MANIFEST_PATH"):
             kwargs["manifest_path"] = Path(value)
+        if value := os.environ.get("LAB_DATASETS_DIR"):
+            kwargs["datasets_dir"] = Path(value)
+        if value := os.environ.get("LAB_MIX_CACHE_DIR"):
+            kwargs["mix_cache_dir"] = Path(value)
         if value := os.environ.get("LAB_OPENCODE_URL"):
             kwargs["opencode_url"] = value
         if value := os.environ.get("LAB_OPENCODE_AGENT"):
@@ -67,6 +79,16 @@ class LabConfig(BaseModel):
             kwargs["lm_eval_batch_size"] = value
         if value := os.environ.get("LAB_LM_EVAL_DEVICE"):
             kwargs["lm_eval_device"] = value
+        if value := os.environ.get("LAB_MIX_POLICY_VERSION"):
+            kwargs["mix_policy_version"] = value
+        if value := os.environ.get("LAB_MIX_REUSE_TOKEN_TOLERANCE"):
+            kwargs["mix_reuse_token_tolerance"] = float(value)
+        if value := os.environ.get("LAB_MIX_REUSE_DISTRIBUTION_TOLERANCE"):
+            kwargs["mix_reuse_distribution_tolerance"] = float(value)
+        if value := os.environ.get("LAB_MIX_SOURCE_CAP_RATIO"):
+            kwargs["mix_source_cap_ratio"] = float(value)
+        if value := os.environ.get("LAB_MIX_ID"):
+            kwargs["mix_id"] = value
         config = cls(**kwargs)
         config.ensure_dirs()
         return config

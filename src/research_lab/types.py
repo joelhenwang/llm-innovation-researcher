@@ -121,3 +121,72 @@ class ReflectionNote(BaseModel):
     conclusions: str
     transferable_patterns: list[str] = Field(default_factory=list)
     spawned_ideas: list[IdeaRecord] = Field(default_factory=list)
+
+
+class DatasetCatalogEntry(BaseModel):
+    source_id: str
+    path: str
+    relative_path: str
+    format: Literal["jsonl", "jsonl.zst", "parquet"]
+    stratum: str
+    file_size_bytes: int
+    mtime_ns: int
+    has_text: bool
+    sample_rows: int = 0
+    sample_tokens: int = 0
+    sample_bytes: int = 0
+    estimated_tokens: int = 0
+    quality_flags: list[str] = Field(default_factory=list)
+
+
+class MixTarget(BaseModel):
+    label: str
+    tokens: int
+
+
+class MixRecipeComponent(BaseModel):
+    source_id: str
+    path: str
+    stratum: str
+    format: Literal["jsonl", "jsonl.zst", "parquet"]
+    allocated_tokens: int
+    achieved_tokens: int = 0
+
+
+class MixRecipe(BaseModel):
+    target_tokens: int
+    base_mix_id: str | None = None
+    components: list[MixRecipeComponent] = Field(default_factory=list)
+    stratum_ratios: dict[str, float] = Field(default_factory=dict)
+
+
+class MixDeficitReport(BaseModel):
+    target_tokens: int
+    achieved_tokens: int
+    deficit_tokens: int
+    by_stratum: dict[str, int] = Field(default_factory=dict)
+    partial: bool = False
+
+
+class MixArtifact(BaseModel):
+    mix_id: str
+    target_label: str
+    target_tokens: int
+    achieved_tokens: int
+    tokenizer_name: str
+    source_snapshot_hash: str
+    policy_version: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    recipe: MixRecipe
+    stratum_distribution: dict[str, float] = Field(default_factory=dict)
+    manifest_path: str
+    deficit: MixDeficitReport | None = None
+    materialized_path: str | None = None
+
+
+class MixReuseDecision(BaseModel):
+    reused: bool
+    reason: str
+    mix_id: str | None = None
+    drift: float = 0.0
+    token_error_ratio: float = 0.0
