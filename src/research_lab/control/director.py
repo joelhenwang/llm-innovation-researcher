@@ -8,7 +8,7 @@ from research_lab.ingestion import SourceCrawler
 from research_lab.memory import MemoryRepository
 from research_lab.opencode import OpenCodeResearcher
 from research_lab.scoring import make_decision
-from research_lab.training import AdaptiveStageScheduler, LightweightTaskBench, QwenTokenizerPreflight, StageTrainer, build_model, load_manifest
+from research_lab.training import AdaptiveStageScheduler, CompositeTaskBench, QwenTokenizerPreflight, StageTrainer, build_model, load_manifest
 from research_lab.types import IdeaStatus, TokenStage
 
 try:
@@ -25,7 +25,7 @@ class ResearchService:
         self.researcher = OpenCodeResearcher(config=config)
         self.scheduler = AdaptiveStageScheduler()
         self.trainer = StageTrainer(config=config)
-        self.task_bench = LightweightTaskBench()
+        self.task_bench = CompositeTaskBench(config=config)
 
     def ingest(self, limit: int = 50) -> dict[str, int]:
         return self.crawler.ingest_once(limit=limit)
@@ -77,7 +77,10 @@ class ResearchService:
                 model=built.model,
                 param_count=built.param_count,
             )
-            run_result.task_score = self.task_bench.evaluate(run_result)
+            run_result.task_score = self.task_bench.evaluate(
+                run_result,
+                checkpoint_path=run_result.artifacts.get("checkpoint"),
+            )
             self.repo.save_run_result(run_result)
 
             next_stage = self.scheduler.next_stage(stage, approve_1b=approve_1b)

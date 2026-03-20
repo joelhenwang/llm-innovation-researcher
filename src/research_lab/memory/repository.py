@@ -97,6 +97,14 @@ class MemoryRepository:
             return candidate_id, similarity
         return None
 
+    def link_alternate_source(self, idea_id: str, source_url: str, fingerprint: str, similarity: float | None) -> None:
+        self.db.link_alternate_source(
+            idea_id=idea_id,
+            source_url=source_url,
+            fingerprint=fingerprint,
+            similarity=similarity,
+        )
+
     def set_idea_status(self, idea_id: str, status: str, unresolved_gap: float | None = None) -> None:
         self.db.update_idea_status(idea_id, status, unresolved_gap)
 

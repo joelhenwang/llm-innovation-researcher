@@ -34,6 +34,11 @@ class LabConfig(BaseModel):
     memory_limit_gb: float = 90.0
     top_k_ideas: int = 5
     ingest_similarity_cutoff: float = 0.92
+    use_lm_eval: bool = False
+    lm_eval_tasks: list[str] = Field(default_factory=lambda: ["hellaswag", "arc_easy", "winogrande"])
+    lm_eval_num_fewshot: int = 0
+    lm_eval_batch_size: str = "auto"
+    lm_eval_device: str = "cuda"
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -52,6 +57,16 @@ class LabConfig(BaseModel):
             kwargs["opencode_agent"] = value
         if value := os.environ.get("LAB_WORKSPACE_DIR"):
             kwargs["workspace_dir"] = Path(value)
+        if value := os.environ.get("LAB_USE_LM_EVAL"):
+            kwargs["use_lm_eval"] = value.lower() in {"1", "true", "yes", "on"}
+        if value := os.environ.get("LAB_LM_EVAL_TASKS"):
+            kwargs["lm_eval_tasks"] = [task.strip() for task in value.split(",") if task.strip()]
+        if value := os.environ.get("LAB_LM_EVAL_NUM_FEWSHOT"):
+            kwargs["lm_eval_num_fewshot"] = int(value)
+        if value := os.environ.get("LAB_LM_EVAL_BATCH_SIZE"):
+            kwargs["lm_eval_batch_size"] = value
+        if value := os.environ.get("LAB_LM_EVAL_DEVICE"):
+            kwargs["lm_eval_device"] = value
         config = cls(**kwargs)
         config.ensure_dirs()
         return config

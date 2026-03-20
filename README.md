@@ -15,7 +15,7 @@ This repository implements a guarded-autonomous research loop for creative LLM a
 1. Install dependencies:
 
 ```bash
-pip install -e ".[dev,train]"
+pip install -e ".[dev,train,eval]"
 ```
 
 2. Configure environment variables (example):
@@ -58,3 +58,15 @@ research-lab promote --approve-1b
 - OpenCode custom agent + command config is in `opencode.json`.
 - Ray actor class is `research_lab.control.director.ResearchDirector`.
 - Training can run in simulation mode by default for fast debugging.
+- Enable `lm-eval` task bench with:
+
+```bash
+set LAB_USE_LM_EVAL=true
+set LAB_LM_EVAL_TASKS=hellaswag,arc_easy,winogrande
+```
+
+- GitHub API token (optional, avoids low unauthenticated limits):
+
+```bash
+set GITHUB_TOKEN=...
+```

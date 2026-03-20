@@ -102,9 +102,19 @@ CREATE TABLE IF NOT EXISTS decisions (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS idea_source_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  idea_id TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  similarity REAL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_idea_box_status ON idea_box(status);
 CREATE INDEX IF NOT EXISTS idx_metrics_experiment ON metrics(experiment_id);
 CREATE INDEX IF NOT EXISTS idx_decisions_experiment ON decisions(experiment_id);
+CREATE INDEX IF NOT EXISTS idx_idea_source_links_idea ON idea_source_links(idea_id);
 """
 
 
@@ -341,6 +351,16 @@ class LabDatabase:
         with self.connect() as conn:
             row = conn.execute("SELECT id FROM experiments ORDER BY created_at DESC LIMIT 1").fetchone()
             return row["id"] if row else None
+
+    def link_alternate_source(self, idea_id: str, source_url: str, fingerprint: str, similarity: float | None) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO idea_source_links(idea_id, source_url, fingerprint, similarity)
+                VALUES (?, ?, ?, ?)
+                """,
+                (idea_id, source_url, fingerprint, similarity),
+            )
 
     def fetch_report_rows(self, limit: int = 20) -> list[sqlite3.Row]:
         with self.connect() as conn:

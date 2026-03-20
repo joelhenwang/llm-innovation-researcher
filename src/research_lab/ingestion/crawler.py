@@ -1,22 +1,14 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
-from email.utils import parsedate_to_datetime
-from xml.etree import ElementTree
-
-import requests
-
-try:
-    import feedparser
-except Exception:  # pragma: no cover
-    feedparser = None  # type: ignore[assignment]
+import os
 
 from research_lab.config import LabConfig
 from research_lab.ingestion.normalizer import IdeaNormalizer
-from research_lab.ingestion.sources import WHITELISTED_FEEDS
+from research_lab.ingestion.sources import SourceSeed, WHITELISTED_FEEDS
+from research_lab.ingestion.workers import WORKER_BY_KIND, WorkerContext
 from research_lab.memory.repository import MemoryRepository
-from research_lab.types import IdeaRecord, SourceRecord
+from research_lab.types import IdeaRecord
 
 logger = logging.getLogger(__name__)
 
@@ -27,59 +19,41 @@ class SourceCrawler:
         self.repository = repository
         self.normalizer = IdeaNormalizer(repository)
 
-    @staticmethod
-    def _entry_date(entry) -> datetime | None:
-        if getattr(entry, "published", None):
-            try:
-                return parsedate_to_datetime(entry.published)  # type: ignore[arg-type]
-            except Exception:
-                return None
-        return None
-
-    def _parse_feed(self, url: str):
-        if feedparser is not None:
-            return feedparser.parse(url)
-        response = requests.get(url, timeout=20)
-        response.raise_for_status()
-        root = ElementTree.fromstring(response.text)
-        entries = []
-        ns = {"atom": "http://www.w3.org/2005/Atom"}
-        for entry in root.findall("atom:entry", ns):
-            title = entry.findtext("atom:title", default="", namespaces=ns)
-            summary = entry.findtext("atom:summary", default="", namespaces=ns)
-            link_el = entry.find("atom:link", ns)
-            link = link_el.attrib.get("href", "") if link_el is not None else ""
-            published = entry.findtext("atom:published", default="", namespaces=ns)
-            entries.append(type("Entry", (), {"title": title, "summary": summary, "link": link, "published": published}))
-        return type("ParsedFeed", (), {"entries": entries})
-
     def ingest_once(self, limit: int = 50) -> dict[str, int]:
         inserted_sources = 0
         inserted_ideas = 0
         deduped = 0
+        worker_failures = 0
 
         for feed in WHITELISTED_FEEDS:
-            parsed = self._parse_feed(feed.url)
-            entries = getattr(parsed, "entries", [])
-            if not entries:
-                logger.warning("Feed returned no entries: %s", feed.name)
+            worker_cls = WORKER_BY_KIND.get(feed.kind)
+            if worker_cls is None:
+                logger.warning("No worker registered for source kind: %s", feed.kind)
+                continue
+            worker = worker_cls()
+            seed = feed
+            if feed.kind == "github":
+                token = os.environ.get("GITHUB_TOKEN", "").strip()
+                if token:
+                    meta = dict(feed.meta)
+                    meta["github_token"] = token
+                    seed = SourceSeed(
+                        name=feed.name,
+                        kind=feed.kind,
+                        url=feed.url,
+                        source_type=feed.source_type,
+                        meta=meta,
+                    )
+            try:
+                records = worker.fetch(WorkerContext(seed=seed, limit=max(1, limit - inserted_sources)))
+            except Exception as exc:
+                worker_failures += 1
+                logger.warning("Worker failed for %s: %s", feed.name, exc)
                 continue
 
-            for entry in entries:
+            for source in records:
                 if inserted_sources >= limit:
                     break
-                title = getattr(entry, "title", "").strip()
-                link = getattr(entry, "link", "").strip()
-                summary = getattr(entry, "summary", "").strip() or getattr(entry, "description", "").strip()
-                if not title or not link:
-                    continue
-
-                source = self.normalizer.to_source_record(
-                    title=title,
-                    url=link,
-                    summary=summary[:5000],
-                    published_at=self._entry_date(entry),
-                )
 
                 if self.repository.has_source_fingerprint(source.fingerprint):
                     deduped += 1
@@ -91,6 +65,13 @@ class SourceCrawler:
                     threshold=self.config.ingest_similarity_cutoff,
                 )
                 if similar:
+                    similar_id, similarity = similar
+                    self.repository.link_alternate_source(
+                        idea_id=similar_id,
+                        source_url=str(source.url),
+                        fingerprint=source.fingerprint,
+                        similarity=similarity,
+                    )
                     deduped += 1
                     continue
 
@@ -106,6 +87,7 @@ class SourceCrawler:
             "inserted_sources": inserted_sources,
             "inserted_ideas": inserted_ideas,
             "deduped": deduped,
+            "worker_failures": worker_failures,
         }
 
     def infer_ideas_from_reflection(self, experiment_id: str, text: str, source_refs: list[str]) -> list[IdeaRecord]:

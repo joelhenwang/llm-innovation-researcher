@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import time
 from dataclasses import dataclass
@@ -51,6 +52,18 @@ class StageTrainer:
         had_nan = stability < 0.25
         failed = had_nan
         elapsed = time.perf_counter() - start
+        stage_dir = self.config.artifacts_dir / experiment_id / stage.value
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        trace_path = stage_dir / "trace.json"
+        trace_payload = {
+            "stage": stage.value,
+            "param_count": param_count,
+            "loss": float(base_loss),
+            "ppl": ppl,
+            "throughput_toks_s": float(throughput),
+            "stability": stability,
+        }
+        trace_path.write_text(json.dumps(trace_payload, ensure_ascii=True, indent=2), encoding="utf-8")
         return RunResult(
             experiment_id=experiment_id,
             stage=stage,
@@ -63,7 +76,7 @@ class StageTrainer:
             failed=failed,
             runtime_sec=elapsed,
             task_score=float(max(0.0, min(1.0, 0.2 + stage_multiplier + self.rng.normal(0, 0.03)))),
-            artifacts={},
+            artifacts={"trace": str(trace_path)},
         )
 
     def _real_train(
@@ -117,6 +130,21 @@ class StageTrainer:
         max_memory = 0.0
         if torch.cuda.is_available():
             max_memory = float(torch.cuda.max_memory_allocated() / (1024**3))
+        stage_dir = self.config.artifacts_dir / experiment_id / stage.value
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        checkpoint_path = stage_dir / "checkpoint.pt"
+        trace_path = stage_dir / "trace.json"
+        torch.save(torch_model.state_dict(), checkpoint_path)
+        trace_payload = {
+            "stage": stage.value,
+            "loss": mean_loss,
+            "ppl": ppl,
+            "throughput_toks_s": throughput,
+            "max_memory_gb": max_memory,
+            "steps": steps,
+            "seq_len": seq_len,
+        }
+        trace_path.write_text(json.dumps(trace_payload, ensure_ascii=True, indent=2), encoding="utf-8")
         return RunResult(
             experiment_id=experiment_id,
             stage=stage,
@@ -127,7 +155,7 @@ class StageTrainer:
             max_memory_gb=max_memory,
             runtime_sec=elapsed,
             task_score=0.3,
-            artifacts={},
+            artifacts={"checkpoint": str(checkpoint_path), "trace": str(trace_path)},
         )
 
     def train_stage(
